@@ -1,19 +1,19 @@
-# Audit Awal Migrasi Monitoring Meruya
+# Audit Migrasi Monitoring Meruya
 
-Tanggal audit: 30 November 2026
+Tanggal pembaruan: 30 November 2026
 
-## Source of truth yang sudah diamankan
+## Source of truth
 
-- Frontend asli: `source/Index.html` — 6.759 baris sumber HTML, CSS, dan JavaScript; sekitar 296 KB.
-- Backend asli: `legacy/MonitoringMeruya.gs` — 1.781 baris Google Apps Script.
-- Frontend disalin dari file yang diunggah tanpa mengganti desain atau menghapus fitur.
-- Backend asli dipertahankan sebagai arsip kerja; belum dimodifikasi untuk migrasi.
+- `source/Index.html`: snapshot frontend asli, 6.759 baris HTML/CSS/JavaScript.
+- `index.html`: frontend asli dengan bridge transport ganda (Apps Script lama dan HTTP API untuk GitHub Pages).
+- `legacy/MonitoringMeruya.gs`: backend Google Apps Script asli, 1.781 baris.
+- `deployment/MonitoringMeruyaApi.gs`: adapter HTTP baru; memanggil fungsi backend lama melalui allowlist tanpa mengganti logika bisnis.
+- `cloudflare/worker.js`: API gateway untuk memeriksa PIN dan meneruskan request ke Apps Script.
+- `config.js`: konfigurasi URL Worker untuk frontend; saat ini masih placeholder.
 
-## Pemetaan komunikasi frontend ke backend
+## Pemanggilan backend yang dipertahankan
 
-Frontend memakai helper `runServer(method, args, onSuccess, onFailure)`. Helper tersebut memanggil Google Apps Script secara eksplisit melalui `google.script.run`, bukan melalui HTTP API biasa.
-
-Daftar method yang disediakan switch bridge frontend:
+Frontend bridge mempertahankan method berikut:
 
 1. `getDashboardData`
 2. `getSiteData`
@@ -31,9 +31,9 @@ Daftar method yang disediakan switch bridge frontend:
 14. `getCustomerOrderTransactionsBySite`
 15. `saveCustomerOrderTransactions`
 
-Pemanggilan aktif yang ditemukan di frontend meliputi dashboard, lookup kode site, lookup SKU, simpan Retur/EA, simpan Retur In/Customer Order, Datang Barang, pencocokan STO/Inbound, pembaruan STO/Manifest, serta penyelesaian Customer Order dengan nomor transaksi.
+Adapter juga menyediakan `getArtikelSuggestions` yang tersedia di backend asli, walaupun tidak ditemukan pemanggilan melalui bridge frontend saat audit.
 
-## Fitur/area aplikasi yang tampak pada source
+## Area fitur yang ditemukan pada source
 
 - Dashboard dan grafik ringkasan.
 - Riwayat transaksi.
@@ -44,36 +44,37 @@ Pemanggilan aktif yang ditemukan di frontend meliputi dashboard, lookup kode sit
 - Input No. STO dan Manifest untuk Retur Out.
 - Pelacakan Customer Order / status DONE TRX.
 - Lookup Master Site dan Master ART/SKU.
+- Import Retur EA dari Excel.
 
-## Ketergantungan backend yang terkonfirmasi
+## Ketergantungan backend
 
-Backend menggunakan layanan Google Apps Script, termasuk:
+Backend memakai `SpreadsheetApp`, `DriveApp`, `CacheService`, `LockService`, `PropertiesService`, `Session`, `Utilities`, dan `HtmlService`.
 
-- `SpreadsheetApp` untuk membaca/menulis Google Sheets.
-- `DriveApp` untuk folder dan dokumentasi Datang Barang.
-- `CacheService` untuk cache pencarian.
-- `LockService` untuk mengunci proses tulis.
-- `PropertiesService` untuk konfigurasi folder Drive.
-- `Session` dan `Utilities` untuk zona waktu, format tanggal, dan utilitas.
-- `HtmlService` pada `doGet()` untuk merender aplikasi sebagai Apps Script Web App.
+Google Apps Script dan Spreadsheet dikonfirmasi pengguna masih aktif. Karena itu database dan logika bisnis backend dipertahankan di Apps Script; tidak dilakukan migrasi data.
 
-## Temuan penting
+## Perubahan yang sudah disiapkan di repository
 
-1. Source frontend asli dan backend asli adalah dua file terpisah.
-2. Frontend bergantung pada `google.script.run`. API khusus Apps Script ini tidak tersedia saat halaman dibuka dari GitHub Pages.
-3. Backend tidak dapat dijalankan langsung oleh GitHub Pages karena memakai layanan server-side Google Apps Script.
-4. Backend juga membutuhkan konfigurasi dan izin Google Sheets/Drive yang sudah digunakan aplikasi.
-5. Fungsi backend `getArtikelSuggestions` ada di source backend, tetapi tidak termasuk daftar method pada switch bridge yang saat ini ditemukan. Perlu ditelusuri apakah fungsi tersebut dipakai melalui mekanisme lain atau merupakan fungsi yang belum tersambung.
-6. Sebelum membuka akses website, mekanisme autentikasi dan pembatasan akses harus dirancang. Jangan mengekspos endpoint tulis Google Sheets/Drive secara publik tanpa kontrol akses.
+- Source frontend asli diamankan pada `source/Index.html`.
+- Root `index.html` menggunakan bridge yang tetap mendukung `google.script.run` bila dijalankan dari Apps Script, dan menggunakan fetch ke Worker saat dijalankan di GitHub Pages.
+- Adapter Apps Script menambahkan `doPost` dan dispatcher dengan allowlist method.
+- Worker memeriksa PIN dan Origin, lalu meneruskan request ke Apps Script.
+- GitHub Pages workflow ditambahkan pada `.github/workflows/pages.yml`.
+- `.nojekyll` ditambahkan.
 
-## Keputusan migrasi yang aman
+## Yang belum dilakukan / belum diverifikasi
 
-- Pertahankan source asli sebagai baseline.
-- Jangan menimpa atau menyederhanakan fungsi yang ada.
-- Migrasikan lapisan komunikasi frontend-backend secara terpisah.
-- Pilih mekanisme API yang mendukung request lintas-origin, autentikasi, dan operasi baca/tulis.
-- Uji seluruh operasi dan alur data terhadap spreadsheet serta folder Drive yang sebenarnya sebelum publikasi.
+1. Adapter `deployment/MonitoringMeruyaApi.gs` belum ditempelkan ke project Apps Script aktif.
+2. Script Property `MONITORING_API_SECRET` belum dibuat.
+3. Apps Script Web App belum di-deploy ulang sebagai endpoint API.
+4. Cloudflare Worker belum dibuat/deploy dan secret/variables belum diisi.
+5. `config.js` masih berisi `SET_WORKER_URL_HERE`.
+6. GitHub Pages belum dikonfirmasi aktif.
+7. Belum ada pengujian baca/tulis terhadap spreadsheet atau unggah file ke Drive dari frontend GitHub Pages.
 
-## Status
+## Urutan aktivasi
 
-Audit awal dan pengamanan salinan frontend sudah dilakukan. Aplikasi belum dipublikasikan sebagai website fungsional. File `source/Index.html` adalah salinan source, bukan halaman produksi GitHub Pages.
+Ikuti `deployment/API_DEPLOYMENT.md`. Jangan gunakan website untuk transaksi operasional sebelum endpoint, PIN, akses, dan seluruh tes fungsional lolos.
+
+## Prinsip migrasi
+
+Tidak menghapus atau mengganti fitur aplikasi. Perubahan dilakukan pada lapisan komunikasi saja. Semua alur bisnis lama tetap berada di backend Apps Script.
