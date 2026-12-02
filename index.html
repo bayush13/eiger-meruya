@@ -8,7 +8,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>MONITORING RETUR & CUSTOMER ORDER - Eiger Meruya</title>
-  <script src="config.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -3933,26 +3932,81 @@ class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ri
       alert("Terjadi kesalahan: " + (err && err.message ? err.message : err));
     };
 
-    const cfg = window.APP_CONFIG || {};
-    if (!cfg.API_URL || cfg.API_URL.indexOf("PASTE_") === 0) {
-      failure(new Error("API_URL belum diisi di config.js"));
-      return;
-    }
+    const runner = google.script.run
+      .withSuccessHandler(success)
+      .withFailureHandler(failure);
 
-    // Halaman memanggil Cloudflare Worker; secret disimpan di Worker, bukan di browser.
-    fetch(cfg.API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ method: method, args: args || [] })
-    })
-      .then(function(r){ return r.json(); })
-      .then(function(res){
-        if (!res || res.success === false) {
-          throw new Error((res && (res.message || res.error)) || "Server error");
-        }
-        success(res.data);
-      })
-      .catch(function(err){ failure(err); });
+    try {
+      switch (method) {
+        case "getDashboardData":
+          runner.getDashboardData();
+          break;
+
+        case "getSiteData":
+          runner.getSiteData(args && args[0]);
+          break;
+
+        case "getArtikelData":
+          runner.getArtikelData(args && args[0]);
+          break;
+
+        case "addRecord":
+          runner.addRecord(args && args[0]);
+          break;
+
+        case "addCustomerOrder":
+          runner.addCustomerOrder(args && args[0]);
+          break;
+
+        case "addReturIn":
+          runner.addReturIn(args && args[0]);
+          break;
+
+        case "saveDatangBarang":
+          runner.saveDatangBarang(args && args[0]);
+          break;
+
+        case "findStoInboundCandidates":
+          runner.findStoInboundCandidates(args && args[0]);
+          break;
+
+        // Form Pencocokan STO & Inbound menampilkan semua site pada bulan berjalan.
+        case "getPendingStoInboundAllSites":
+          runner.getPendingStoInboundAllSites();
+          break;
+
+        // Kompatibilitas fungsi pencarian lama berdasarkan Kode Site.
+        case "getPendingStoInboundBySite":
+          runner.getPendingStoInboundBySite(args && args[0]);
+          break;
+
+        case "updateStoInboundForSelected":
+          runner.updateStoInboundForSelected(args && args[0]);
+          break;
+
+        case "getPendingReturOutStoManifest":
+          runner.getPendingReturOutStoManifest();
+          break;
+
+        case "updateReturOutStoManifestForSelected":
+          runner.updateReturOutStoManifestForSelected(args && args[0]);
+          break;
+
+        case "getCustomerOrderTransactionsBySite":
+          runner.getCustomerOrderTransactionsBySite(args && args[0]);
+          break;
+
+        case "saveCustomerOrderTransactions":
+          runner.saveCustomerOrderTransactions(args && args[0]);
+          break;
+
+        default:
+          throw new Error("Method Google Apps Script tidak dikenal: " + method);
+      }
+    } catch (err) {
+      console.error("runServer error:", method, err);
+      failure(err);
+    }
   }
 
   const dashboardChartAnimationPlugin = {
